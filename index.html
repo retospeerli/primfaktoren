@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <title>Primfaktorenzerlegung bis 100</title>
+  <style>
+    :root {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI";
+      background: #f3f4f6;
+    }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .app {
+      background: #ffffff;
+      border-radius: 16px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+      padding: 2rem 2.5rem;
+      max-width: 620px;
+      width: 100%;
+      box-sizing: border-box;
+    }
+    h1 {
+      margin-top: 0;
+      text-align: center;
+      font-size: 1.4rem;
+    }
+    .subtitle {
+      text-align: center;
+      color: #4b5563;
+      margin-bottom: 0.8rem;
+      font-size: 0.9rem;
+    }
+    .number-display {
+      text-align: center;
+      font-size: 2.6rem;
+      font-weight: 700;
+      margin-bottom: 0.4rem;
+    }
+    .hint {
+      text-align: center;
+      font-size: 0.9rem;
+      color: #6b7280;
+      margin-bottom: 0.8rem;
+    }
+
+    .factors-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 0.4rem;
+      margin-bottom: 0.4rem;
+    }
+
+    .factor-input {
+      width: 3rem;
+      height: 3rem;
+      border-radius: 10px;
+      border: 2px solid #d1d5db;
+      font-size: 1.2rem;
+      text-align: center;
+      background: #f9fafb;
+    }
+    .factor-input:focus {
+      outline: none;
+      border-color: #2563eb;
+      box-shadow: 0 0 0 2px rgba(37,99,235,0.25);
+    }
+    .factor-input.correct {
+      border-color: #16a34a;
+      background: #dcfce7;
+    }
+    .factor-input.incorrect {
+      border-color: #b91c1c;
+      background: #fee2e2;
+    }
+
+    .factor-separator {
+      align-self: center;
+      font-size: 1.4rem;
+      font-weight: 600;
+    }
+
+    .control-row {
+      display: flex;
+      justify-content: center;
+      gap: 0.6rem;
+      flex-wrap: wrap;
+      margin-top: 0.6rem;
+      margin-bottom: 0.4rem;
+    }
+
+    .btn {
+      padding: 0.45rem 1.1rem;
+      border-radius: 999px;
+      background: #f9fafb;
+      border: 1px solid #d1d5db;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 0.95rem;
+      transition: background 0.15s ease, border-color 0.15s ease, transform 0.05s ease;
+    }
+    .btn:hover {
+      background: #e5e7eb;
+      border-color: #9ca3af;
+    }
+    .btn.primary {
+      background: #2563eb;
+      border-color: #1d4ed8;
+      color: #ffffff;
+    }
+    .btn.primary:hover {
+      background: #1d4ed8;
+    }
+    .btn[disabled] {
+      opacity: 0.6;
+      cursor: not-allowed;
+      box-shadow: none;
+    }
+
+    .progress {
+      text-align: center;
+      font-size: 0.9rem;
+      color: #4b5563;
+      margin-top: 0.3rem;
+    }
+
+    .feedback {
+      text-align: center;
+      margin-top: 0.4rem;
+      min-height: 1.2rem;
+      font-weight: 500;
+      font-size: 0.95rem;
+    }
+    .feedback.ok { color: #15803d; }
+    .feedback.error { color: #b91c1c; }
+
+    .hidden {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+<div class="app">
+  <h1>Primfaktorenzerlegung</h1>
+  <div class="subtitle">
+    Zerlege die Zahl in <strong>Primfaktoren</strong>. Die Reihenfolge spielt keine Rolle.
+  </div>
+
+  <div class="number-display" id="current-number"></div>
+  <div class="hint">
+    Schreibe in jedes Feld einen Primfaktor. Die Anzahl Felder entspricht genau der Anzahl Primfaktoren (mit Wiederholung).
+  </div>
+
+  <div class="factors-row" id="factors-row">
+    <!-- Eingabefelder werden per JS erzeugt -->
+  </div>
+
+  <div class="control-row">
+    <button class="btn primary" id="check-btn">Überprüfen</button>
+    <button class="btn" id="next-btn">Neue Zahl</button>
+    <button class="btn hidden" id="finish-btn">Aufgabe beenden</button>
+  </div>
+
+  <div class="progress" id="progress"></div>
+  <div class="feedback" id="feedback"></div>
+</div>
+
+<script>
+  const MIN_NUMBER = 4;
+  const MAX_NUMBER = 100;
+  const REQUIRED_CORRECT = 10; // Anzahl erfolgreich gelöster Aufgaben, um "Aufgabe beenden" freizuschalten
+
+  let currentNumber = 0;
+  let solutionFactors = []; // Primfaktoren der aktuellen Zahl (mit Vielfachheit)
+  let solvedCount = 0;
+
+  const numberEl = document.getElementById('current-number');
+  const factorsRowEl = document.getElementById('factors-row');
+  const feedbackEl = document.getElementById('feedback');
+  const progressEl = document.getElementById('progress');
+
+  const checkBtn = document.getElementById('check-btn');
+  const nextBtn = document.getElementById('next-btn');
+  const finishBtn = document.getElementById('finish-btn');
+
+  function randomInt(min, max) {
+    return Math.floor(Math.random() * (max - min + 1)) + min;
+  }
+
+  function isPrime(n) {
+    if (n < 2) return false;
+    for (let i = 2; i * i <= n; i++) {
+      if (n % i === 0) return false;
+    }
+    return true;
+  }
+
+  function primeFactorization(n) {
+    const factors = [];
+    let m = n;
+    let p = 2;
+    while (p * p <= m) {
+      while (m % p === 0) {
+        factors.push(p);
+        m = m / p;
+      }
+      p++;
+    }
+    if (m > 1) factors.push(m);
+    return factors;
+  }
+
+  function generateCompositeNumber() {
+    let n;
+    do {
+      n = randomInt(MIN_NUMBER, MAX_NUMBER);
+    } while (isPrime(n)); // keine Primzahlen
+    return n;
+  }
+
+  function buildFactorInputs() {
+    factorsRowEl.innerHTML = '';
+    const count = solutionFactors.length;
+    for (let i = 0; i < count; i++) {
+      if (i > 0) {
+        const timesSpan = document.createElement('span');
+        timesSpan.textContent = '·';
+        timesSpan.className = 'factor-separator';
+        factorsRowEl.appendChild(timesSpan);
+      }
+
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.inputMode = 'numeric';
+      input.className = 'factor-input';
+      input.dataset.index = i;
+      factorsRowEl.appendChild(input);
+    }
+  }
+
+  function resetInputs() {
+    const inputs = factorsRowEl.querySelectorAll('.factor-input');
+    inputs.forEach(inp => {
+      inp.value = '';
+      inp.classList.remove('correct', 'incorrect');
+    });
+    feedbackEl.textContent = '';
+    feedbackEl.className = 'feedback';
+  }
+
+  function updateProgressText() {
+    progressEl.textContent =
+      `Vollständig korrekt gelöste Aufgaben: ${solvedCount} / ${REQUIRED_CORRECT}`;
+  }
+
+  function generateNewTask() {
+    currentNumber = generateCompositeNumber();
+    solutionFactors = primeFactorization(currentNumber);
+    numberEl.textContent = currentNumber;
+    buildFactorInputs();
+    resetInputs();
+  }
+
+  function checkSolution() {
+    const inputs = Array.from(factorsRowEl.querySelectorAll('.factor-input'));
+    let allCorrect = true;
+
+    // Kopie der zu treffenden Faktorliste (für Multimengenvergleich)
+    const remaining = solutionFactors.slice();
+
+    // Zuerst alle Inputs prüfen: Zahl, prim, in der Lösung vorhanden?
+    inputs.forEach(input => {
+      input.classList.remove('correct', 'incorrect');
+      const raw = input.value.trim();
+      const val = parseInt(raw, 10);
+
+      if (isNaN(val) || val <= 1) {
+        input.classList.add('incorrect');
+        allCorrect = false;
+        return;
+      }
+
+      if (!isPrime(val)) {
+        // Eingabe ist kein Primzahlfaktor
+        input.classList.add('incorrect');
+        allCorrect = false;
+        return;
+      }
+
+      const idx = remaining.indexOf(val);
+      if (idx !== -1) {
+        // passender Primfaktor gefunden, aus remaining entfernen
+        remaining.splice(idx, 1);
+        input.classList.add('correct');
+      } else {
+        // Primzahl, kommt aber in der Zerlegung nicht (mehr) vor
+        input.classList.add('incorrect');
+        allCorrect = false;
+      }
+    });
+
+    // Wenn nach dem "Verbrauch" noch Faktoren übrig sind, fehlen Eingaben
+    if (remaining.length > 0) {
+      allCorrect = false;
+    }
+
+    if (allCorrect) {
+      feedbackEl.textContent = 'Sehr gut! Die Primfaktoren stimmen. 🎉';
+      feedbackEl.className = 'feedback ok';
+      solvedCount++;
+      updateProgressText();
+      if (solvedCount >= REQUIRED_CORRECT) {
+        finishBtn.classList.remove('hidden');
+      }
+    } else {
+      feedbackEl.textContent =
+        'Noch nicht ganz richtig. Alle Eingaben müssen Primzahlen sein und zusammen die gegebene Zahl ergeben.';
+      feedbackEl.className = 'feedback error';
+    }
+  }
+
+  function finishExercise() {
+    feedbackEl.textContent =
+      'Aufgabe als erledigt markiert. (LearningView wird informiert, falls eingebunden.)';
+    feedbackEl.className = 'feedback ok';
+
+    try {
+      if (window.parent && window.parent !== window) {
+        window.parent.postMessage(
+          {
+            type: 'lv_task_done',
+            status: 'completed',
+            exercise: 'prime_factorization_up_to_100',
+            solved: solvedCount
+          },
+          '*'
+        );
+      }
+    } catch (e) {
+      console.error('Senden an Parent fehlgeschlagen:', e);
+    }
+  }
+
+  // Event-Listener
+  checkBtn.addEventListener('click', checkSolution);
+  nextBtn.addEventListener('click', () => {
+    generateNewTask();
+  });
+  finishBtn.addEventListener('click', finishExercise);
+
+  // Initialisierung
+  updateProgressText();
+  generateNewTask();
+</script>
+</body>
+</html>
